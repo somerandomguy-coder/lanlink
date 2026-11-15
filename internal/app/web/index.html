@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LanLink</title>
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='14' fill='%2314b8a6'/%3E%3Cpath d='M9 16h14M16 9v14' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+</head>
+<body>
+<header class="top">
+  <button id="power" class="power" title="Turn on / off" aria-label="Turn on or off">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v8"/><path d="M6.3 7.3a8 8 0 1 0 11.4 0"/></svg>
+  </button>
+  <div class="me">
+    <div class="me-name" id="me-name">—</div>
+    <button class="me-ip" id="me-ip" title="Click to copy your IP">Off</button>
+    <div class="me-state" id="me-state">Not connected</div>
+  </div>
+  <div class="brand">LanLink</div>
+</header>
+
+<nav class="toolbar">
+  <button id="btn-join">Join or create network</button>
+  <button id="btn-host">Host on this PC</button>
+  <button id="btn-quit" class="ghost" title="Stop LanLink completely">Quit</button>
+</nav>
+
+<div id="banner" class="banner hidden"></div>
+
+<main>
+  <section class="net" id="net">
+    <div class="net-head">
+      <span class="chev">▾</span>
+      <span class="net-name" id="net-name">No network</span>
+      <span class="net-count" id="net-count"></span>
+    </div>
+    <ul class="members" id="members"></ul>
+    <p class="empty" id="empty">Press <b>Join or create network</b> to get started.</p>
+  </section>
+</main>
+
+<footer class="foot">
+  <span id="host-badge" class="badge hidden">Hosting</span>
+  <span id="foot-text">Ping is measured directly between players. Green = direct, amber = via host relay.</span>
+</footer>
+
+<dialog id="dlg-join">
+  <form method="dialog" id="form-join">
+    <h2>Join or create a network</h2>
+    <p class="hint">If the network name doesn't exist yet, it is created with this password.</p>
+    <label>Your name<input name="name" maxlength="32" required autocomplete="off"></label>
+    <label>Network name<input name="network" maxlength="64" required autocomplete="off"></label>
+    <label>Password<input name="password" type="password" required autocomplete="off"></label>
+    <label>Invite from the host
+      <input name="invite" placeholder="lanlink://203.0.113.5:51900/…" autocomplete="off">
+      <span class="hint">Leave empty if you are hosting on this PC.</span>
+    </label>
+    <p class="err" id="join-err"></p>
+    <div class="row">
+      <button value="cancel" formnovalidate class="ghost">Cancel</button>
+      <button id="join-ok" value="ok" class="primary">Save and connect</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-host">
+  <form method="dialog" id="form-host">
+    <h2>Host on this PC</h2>
+    <p class="hint">The host helps friends find each other and relays traffic when a direct connection is impossible. Keep this PC on while you play.</p>
+    <label>Your public IP or DDNS name
+      <input name="public_host" placeholder="e.g. 203.0.113.5 or myname.duckdns.org" autocomplete="off">
+      <span class="hint">Shown on your router's status page, or search “what is my IP”.</span>
+    </label>
+    <label>Port<input name="port" type="number" min="1" max="65535"></label>
+    <div id="host-running" class="hidden">
+      <label>Invite — send this to your friends
+        <div class="copyrow"><input id="host-invite" readonly><button type="button" id="copy-invite">Copy</button></div>
+      </label>
+      <p class="hint">Forward these on your router to this PC:</p>
+      <ul id="host-ports" class="ports"></ul>
+      <p class="hint" id="host-stats"></p>
+    </div>
+    <p class="err" id="host-err"></p>
+    <div class="row">
+      <button value="cancel" formnovalidate class="ghost">Close</button>
+      <button type="button" id="host-stop" class="danger hidden">Stop hosting</button>
+      <button type="button" id="host-start" class="primary">Start hosting</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast hidden"></div>
+<script src="app.js"></script>
+</body>
+</html>
