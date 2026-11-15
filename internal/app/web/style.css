@@ -139,7 +139,17 @@ input:focus { outline: none; border-color: var(--accent); }
 .row { display: flex; gap: 8px; justify-content: flex-end; }
 .copyrow { display: flex; gap: 6px; }
 .copyrow input { flex: 1; font-size: 12px; }
-.ports { margin: 0; padding-left: 18px; font-size: 13px; }
+.ports { margin: 0; padding: 0; list-style: none; font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+.port { background: var(--panel-2); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+.port-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.port-name { font-weight: 600; font-variant-numeric: tabular-nums; }
+.port-purpose { color: var(--muted); font-size: 12px; }
+.port-detail { color: var(--muted); font-size: 12px; margin-top: 3px; }
+.pill { margin-left: auto; font-size: 11px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.pill.open { color: var(--ok); border-color: var(--ok); }
+.pill.opening { color: var(--accent); border-color: var(--accent); }
+.pill.failed, .pill.manual { color: var(--relay); border-color: var(--relay); }
+.hint.warn { color: var(--relay); }
 
 .toast {
   position: fixed; bottom: 44px; left: 50%; transform: translateX(-50%);

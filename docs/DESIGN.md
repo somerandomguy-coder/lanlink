@@ -33,7 +33,14 @@ than a handful of members per network.
 ```
 
 - `cmd/lanlink-server`: matchmaker + relay. Listens on one UDP port
-  (default 51900, which the host forwards on their router).
+  (default 51900, which must be reachable from the internet). When hosting
+  from the app, `internal/upnp` asks the router to forward it (and the host's
+  own client port 51901) with 1-hour UPnP leases renewed every 20 minutes and
+  deleted on stop. Discovery is sent from each private IPv4 address, so a VPN
+  holding the default route doesn't hide the router, and only description and
+  control URLs on the private address that answered are trusted. With no
+  configured public address, the router's external IP is used (CGNAT and
+  double-NAT addresses are rejected with an explanation).
 - `cmd/lanlink`: the client. Runs userspace WireGuard (`wireguard-go`) on a
   TUN adapter (Wintun on Windows, `/dev/net/tun` on Linux).
 

@@ -57,21 +57,30 @@ friends instead of having them build.
 The host should be the player in the middle (Sydney, for Sydney / Melbourne /
 Vietnam).
 
-1. Find your public IP (your router's status page, or search "what is my IP").
-   If it changes often, get a free DDNS name (e.g. duckdns.org) and use that.
-2. On your router, forward to this PC:
+1. Open LanLink → **Host on this PC** → leave the public IP empty → **Start
+   hosting**.
+   LanLink asks your router (UPnP, no router password needed) for your public
+   IP and to forward these ports to this PC:
    - **UDP 51900**: matchmaker and relay (required)
    - **UDP 51901**: your own game traffic (recommended; guarantees friends can
      reach you directly)
-3. Open LanLink → **Host on this PC** → enter your public IP → **Start
-   hosting**. Copy the invite (`lanlink://…`) and send it to your friends.
-4. **Join or create network**: pick your name, a network name and a
+
+   Each port shows **open** when the router accepted it. The forwards are
+   renewed while you host and removed when you stop hosting or quit.
+2. Copy the invite (`lanlink://…`) and send it to your friends.
+3. **Join or create network**: pick your name, a network name and a
    password. Leave the invite empty: you are the host. The network is created
    the first time someone joins it.
 
-If your router shows a WAN IP that is different from "what is my IP" (often
-`100.64.x.x`), your ISP uses CGNAT and port forwarding won't work; ask your
-ISP for a public IP, or let a friend without CGNAT host.
+If a port shows **forward manually** or **not opened**, your router has UPnP
+turned off or refused. Forward those ports on the router's settings page
+instead. If detection of your public IP fails, enter it yourself (search
+"what is my IP"). If it changes often, a free DDNS name (e.g. duckdns.org)
+works too.
+
+If LanLink reports CGNAT, or your router's WAN IP differs from "what is my
+IP" (often `100.64.x.x`), friends can't reach you whatever you forward. Ask
+your ISP for a public IP, or let a friend without CGNAT host.
 
 ## Join as a friend
 
@@ -111,7 +120,7 @@ On Windows use `lanlink-cli.exe` for these.
 ## Troubleshooting
 
 - **"no answer from the server"**: the invite is wrong, the host isn't
-  running, or UDP 51900 isn't forwarded.
+  running, or UDP 51900 isn't open (check its status in **Host on this PC**).
 - **Friend stuck on amber (relay)**: their ISP or router blocks direct
   connections. It still works; ping is a bit higher. Forwarding UDP 51901 on
   the host helps for connections to the host.

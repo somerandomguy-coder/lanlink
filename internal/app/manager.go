@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/netip"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	"lanlink/internal/client"
 	"lanlink/internal/proto"
 	"lanlink/internal/server"
+	"lanlink/internal/upnp"
 )
 
 // Manager owns the running client and (optionally) the built-in server.
@@ -30,6 +32,12 @@ type Manager struct {
 	srv       *server.Server
 	srvCancel context.CancelFunc
 	srvErr    string
+
+	hostStarting bool
+	hostPublic   string        // public address in the invite (configured or from the router)
+	ports        []PortStatus  // router forwarding state per host port
+	upnpNote     string        // shown above the port list
+	upnpDone     chan struct{} // closed when keepPorts has removed its forwards
 }
 
 // NewManager loads settings from dir.
@@ -86,20 +94,53 @@ func (m *Manager) UpdateSettings(s Settings) error {
 	return SaveConfig(m.dir, m.cfg)
 }
 
-// StartHost starts the built-in server.
+// StartHost starts the built-in server and asks the router (UPnP) to forward
+// its ports. If no public address is configured, the router's is used.
 func (m *Manager) StartHost() error {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	if m.srv != nil {
+	if m.srv != nil || m.hostStarting {
+		m.mu.Unlock()
 		return nil
 	}
-	if m.cfg.Host.PublicHost == "" {
-		return errors.New("enter your public IP address or DDNS name first")
+	m.hostStarting = true
+	host := m.cfg.Host
+	m.mu.Unlock()
+	defer func() {
+		m.mu.Lock()
+		m.hostStarting = false
+		m.mu.Unlock()
+	}()
+
+	// Router discovery happens without the lock so the UI keeps updating.
+	gw, gwErr := upnp.Discover(context.Background())
+	if gwErr != nil {
+		m.log.Info("upnp: no router", "err", gwErr)
+	} else {
+		m.log.Info("upnp: router found", "router", gw.RouterIP, "local", gw.LocalIP, "server", gw.Server)
 	}
+	public := host.PublicHost
+	if public == "" {
+		if gw == nil {
+			return errors.New("couldn't find your public IP automatically (your router didn't answer). Enter it above: search \"what is my IP\"")
+		}
+		ip, err := gw.ExternalIP(context.Background())
+		switch {
+		case err != nil:
+			return fmt.Errorf("couldn't get your public IP from the router (%v). Enter it above: search \"what is my IP\"", err)
+		case isCGNAT(ip):
+			return fmt.Errorf("your ISP shares one public IP between customers (CGNAT, router WAN IP %s), so friends can't reach this PC. Ask your ISP for a public IP, or let a friend host", ip)
+		case !ip.IsGlobalUnicast() || ip.IsPrivate():
+			return fmt.Errorf("your router is behind another router (its internet IP is %s). Enter your public IP above (search \"what is my IP\"), and forward the ports on the main router", ip)
+		}
+		public = ip.String()
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	srv, err := server.New(server.Config{
-		Listen:     fmt.Sprintf(":%d", m.cfg.Host.Port),
+		Listen:     fmt.Sprintf(":%d", host.Port),
 		StatePath:  filepath.Join(m.dir, "server.json"),
-		PublicHost: m.cfg.Host.PublicHost,
+		PublicHost: public,
 		Logger:     m.log,
 	})
 	if err != nil {
@@ -107,7 +148,7 @@ func (m *Manager) StartHost() error {
 		return err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	m.srv, m.srvCancel, m.srvErr = srv, cancel, ""
+	m.srv, m.srvCancel, m.srvErr, m.hostPublic = srv, cancel, "", public
 	go func() {
 		if err := srv.Serve(ctx); err != nil {
 			m.mu.Lock()
@@ -115,10 +156,101 @@ func (m *Manager) StartHost() error {
 			m.mu.Unlock()
 		}
 	}()
+
+	ports := []PortStatus{
+		{Proto: "UDP", Port: uint16(srv.LocalAddr().Port()), Purpose: "matchmaker and relay", Required: true},
+		{Proto: "UDP", Port: HostClientPort, Purpose: "your own game traffic"},
+	}
+	if gw == nil {
+		for i := range ports {
+			ports[i].State, ports[i].Detail = "manual", "forward it on your router"
+		}
+		m.upnpNote = "Your router didn't answer automatic port opening (UPnP), so forward these ports on your router."
+		m.ports = ports
+	} else {
+		for i := range ports {
+			ports[i].State = "opening"
+		}
+		m.upnpNote = ""
+		m.ports = ports
+		done := make(chan struct{})
+		m.upnpDone = done
+		go m.keepPorts(ctx, gw, done)
+	}
+
 	m.cfg.Host.Enabled = true
 	SaveConfig(m.dir, m.cfg)
 	return nil
 }
+
+// PortStatus describes one port the host needs reachable.
+type PortStatus struct {
+	Proto    string `json:"proto"`
+	Port     uint16 `json:"port"`
+	Purpose  string `json:"purpose"`
+	Required bool   `json:"required"`
+	State    string `json:"state"` // opening, open, failed, manual
+	Detail   string `json:"detail,omitempty"`
+}
+
+const upnpLease = time.Hour
+
+// keepPorts maps the host ports on the router, renews them, and removes
+// them when hosting stops.
+func (m *Manager) keepPorts(ctx context.Context, gw *upnp.Gateway, done chan struct{}) {
+	defer close(done)
+	m.mu.Lock()
+	current := append([]PortStatus(nil), m.ports...) // owned by this goroutine
+	m.mu.Unlock()
+	mapAll := func() {
+		ports := append([]PortStatus(nil), current...)
+		for i, p := range ports {
+			err := gw.AddPortMapping(ctx, p.Proto, p.Port, "LanLink", upnpLease)
+			if ctx.Err() != nil {
+				break // stopping; keep what was mapped so it gets removed
+			}
+			if err != nil {
+				ports[i].State, ports[i].Detail = "failed", upnp.Explain(err)+"; forward it on your router"
+				m.log.Warn("upnp: map failed", "port", p.Port, "err", err)
+			} else {
+				if ports[i].State != "open" {
+					m.log.Info("upnp: port open", "proto", p.Proto, "port", p.Port, "to", gw.LocalIP)
+				}
+				ports[i].State, ports[i].Detail = "open", "opened automatically on your router"
+			}
+		}
+		current = ports
+		m.mu.Lock()
+		if m.upnpDone == done {
+			m.ports = append([]PortStatus(nil), ports...)
+		}
+		m.mu.Unlock()
+	}
+	mapAll()
+	t := time.NewTicker(upnpLease / 3)
+	defer t.Stop()
+	for {
+		select {
+		case <-t.C:
+			mapAll()
+		case <-ctx.Done():
+			cctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			for _, p := range current {
+				if p.State == "open" {
+					if err := gw.DeletePortMapping(cctx, p.Proto, p.Port); err != nil {
+						m.log.Warn("upnp: unmap failed", "port", p.Port, "err", err)
+					}
+				}
+			}
+			cancel()
+			return
+		}
+	}
+}
+
+var cgnat = netip.MustParsePrefix("100.64.0.0/10")
+
+func isCGNAT(ip netip.Addr) bool { return cgnat.Contains(ip) }
 
 // StopHost stops the built-in server.
 func (m *Manager) StopHost() {
@@ -211,14 +343,23 @@ func (m *Manager) Shutdown() {
 }
 
 // StopHostKeepSetting stops the server without forgetting it was enabled,
-// so it starts again next launch.
+// so it starts again next launch. It waits briefly for the router forwards
+// to be removed.
 func (m *Manager) StopHostKeepSetting() {
 	m.mu.Lock()
-	defer m.mu.Unlock()
+	done := m.upnpDone
 	if m.srv != nil {
 		m.srvCancel()
 		m.srv.Close()
 		m.srv = nil
+	}
+	m.upnpDone, m.ports, m.upnpNote, m.hostPublic = nil, nil, "", ""
+	m.mu.Unlock()
+	if done != nil {
+		select {
+		case <-done:
+		case <-time.After(4 * time.Second):
+		}
 	}
 }
 
@@ -250,7 +391,10 @@ type HostStatus struct {
 	Invite  string        `json:"invite,omitempty"`
 	Error   string        `json:"error,omitempty"`
 	Stats   *server.Stats `json:"stats,omitempty"`
-	Ports   []string      `json:"ports,omitempty"`
+	Public  string        `json:"public,omitempty"`
+	Auto    bool          `json:"auto_public,omitempty"` // public address came from the router
+	Ports   []PortStatus  `json:"ports,omitempty"`
+	Note    string        `json:"note,omitempty"`
 }
 
 // Status returns a snapshot for the UI.
@@ -272,11 +416,11 @@ func (m *Manager) Status() AppStatus {
 		stats := m.srv.Stats()
 		st.Host.Running = true
 		st.Host.Stats = &stats
-		st.Host.Invite = m.srv.Invite(m.cfg.Host.PublicHost).String()
-		st.Host.Ports = []string{
-			fmt.Sprintf("UDP %d (matchmaker and relay, required)", m.srv.LocalAddr().Port()),
-			fmt.Sprintf("UDP %d (your own game traffic, recommended)", HostClientPort),
-		}
+		st.Host.Invite = m.srv.Invite(m.hostPublic).String()
+		st.Host.Public = m.hostPublic
+		st.Host.Auto = m.cfg.Host.PublicHost == ""
+		st.Host.Ports = append([]PortStatus(nil), m.ports...)
+		st.Host.Note = m.upnpNote
 	}
 	return st
 }

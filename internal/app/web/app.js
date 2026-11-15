@@ -130,8 +130,25 @@ function renderHost(h) {
   $("host-stop").classList.toggle("hidden", !h.running);
   if (h.running) {
     if (document.activeElement !== $("host-invite")) $("host-invite").value = h.invite;
+    $("host-public").textContent = h.public
+      ? `Your public IP: ${h.public}${h.auto_public ? " (from your router)" : ""}`
+      : "";
+    $("host-note").textContent = h.note || "";
+    $("host-note").classList.toggle("hidden", !h.note);
+    const label = { opening: "opening…", open: "open", failed: "not opened", manual: "forward manually" };
     const ports = $("host-ports");
-    ports.replaceChildren(...(h.ports || []).map((p) => el("li", "", p)));
+    ports.replaceChildren(...(h.ports || []).map((p) => {
+      const li = el("li", "port");
+      const head = el("div", "port-head");
+      head.append(
+        el("span", "port-name", `${p.proto} ${p.port}`),
+        el("span", "port-purpose", `${p.purpose}${p.required ? " (required)" : " (recommended)"}`),
+        el("span", `pill ${p.state}`, label[p.state] || p.state),
+      );
+      li.append(head);
+      if (p.detail && p.state !== "open") li.append(el("div", "port-detail", p.detail));
+      return li;
+    }));
     const stats = h.stats || {};
     $("host-stats").textContent = `${stats.online || 0} online · ${stats.relayed_packets || 0} packets relayed`;
   }
@@ -215,6 +232,9 @@ $("btn-host").addEventListener("click", () => {
 $("host-start").addEventListener("click", async () => {
   const f = $("form-host");
   $("host-err").textContent = "";
+  const btn = $("host-start");
+  btn.disabled = true;
+  btn.textContent = "Starting…";
   try {
     await api("POST", "/api/settings", {
       ...status.settings,
@@ -229,6 +249,9 @@ $("host-start").addEventListener("click", async () => {
     refresh();
   } catch (e) {
     $("host-err").textContent = e.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Start hosting";
   }
 });
 $("host-stop").addEventListener("click", async () => {

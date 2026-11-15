@@ -69,15 +69,17 @@
     <h2>Host on this PC</h2>
     <p class="hint">The host helps friends find each other and relays traffic when a direct connection is impossible. Keep this PC on while you play.</p>
     <label>Your public IP or DDNS name
-      <input name="public_host" placeholder="e.g. 203.0.113.5 or myname.duckdns.org" autocomplete="off">
-      <span class="hint">Shown on your router's status page, or search “what is my IP”.</span>
+      <input name="public_host" placeholder="Leave empty to detect it automatically" autocomplete="off">
+      <span class="hint">Leave empty and LanLink asks your router. Fill it in if detection fails (search “what is my IP”) or you use a DDNS name.</span>
     </label>
     <label>Port<input name="port" type="number" min="1" max="65535"></label>
     <div id="host-running" class="hidden">
       <label>Invite — send this to your friends
         <div class="copyrow"><input id="host-invite" readonly><button type="button" id="copy-invite">Copy</button></div>
       </label>
-      <p class="hint">Forward these on your router to this PC:</p>
+      <p class="hint" id="host-public"></p>
+      <p class="hint warn hidden" id="host-note"></p>
+      <p class="hint">Ports friends need to reach on this PC:</p>
       <ul id="host-ports" class="ports"></ul>
       <p class="hint" id="host-stats"></p>
     </div>
