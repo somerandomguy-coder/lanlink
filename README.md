@@ -14,16 +14,43 @@ host instead.
 
 See [docs/DESIGN.md](docs/DESIGN.md) for how it works.
 
-## Build
+## Install (one step, nothing needed first)
 
-Needs Go 1.25 or newer.
+Download this project (green **Code** button → **Download ZIP**, or
+`git clone`), then:
+
+- **Windows:** double-click **`setup.cmd`**.
+- **Ubuntu:** open a terminal in the folder and run `bash setup.sh`
+  (as yourself, not with sudo; it asks for your password when needed).
+
+The setup script:
+
+1. checks for Go (the only tool needed to build LanLink; no Node, Rust or C
+   compiler) and, if it's missing or too old, downloads a private copy from
+   go.dev, verifies its checksum and keeps it out of your PATH
+   (`%LOCALAPPDATA%\LanLink\tools` or `~/.local/share/lanlink`);
+2. builds LanLink for your computer;
+3. installs it:
+   - Windows: `%LOCALAPPDATA%\Programs\LanLink`, with the wintun.dll adapter
+     driver and Start Menu / Desktop shortcuts.
+   - Ubuntu: `/usr/local/bin/lanlink`, with an app-menu entry. It installs
+     curl/setcap with apt if missing, and opens `ufw` for LanLink's adapter
+     if that firewall is on.
+4. starts LanLink.
+
+Run it again any time to update after pulling new code.
+
+## Build manually
+
+Needs Go 1.26.5 or newer.
 
 ```powershell
 ./scripts/build.ps1          # builds dist/windows and dist/linux
 ./scripts/fetch-wintun.ps1   # adds wintun.dll (the adapter driver) for Windows
 ```
 
-Send `dist/windows` to Windows friends and `dist/linux` to Ubuntu friends.
+You can send `dist/windows` to Windows friends and `dist/linux` to Ubuntu
+friends instead of having them build.
 
 ## Set up the host (once)
 
